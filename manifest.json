@@ -1,10 +1,19 @@
 {
   "manifest_version": 3,
   "name": "Discord Web Overrides",
-  "version": "0.1.0",
-  "description": "Hide YouTube thumbnails in Discord while keeping video details and playback controls.",
+  "version": "0.2.0",
+  "description": "Hide YouTube thumbnails and show relative message timestamps in Discord.",
   "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
     "128": "icons/128.png"
+  },
+  "action": {
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    }
   },
   "content_scripts": [
     {
@@ -14,6 +23,7 @@
         "https://canary.discord.com/*"
       ],
       "css": ["overrides/hide-youtube-thumbnails.css"],
+      "js": ["overrides/relative-message-times.js"],
       "run_at": "document_start"
     }
   ]
