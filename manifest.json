@@ -2,7 +2,11 @@
   "manifest_version": 3,
   "name": "Discord Web Overrides",
   "version": "0.2.0",
-  "description": "Hide YouTube thumbnails and show relative message timestamps in Discord.",
+  "description": "Hide YouTube thumbnails, show relative timestamps, and spellcheck Discord drafts.",
+  "permissions": ["storage"],
+  "background": {
+    "service_worker": "spellcheck/background.js"
+  },
   "icons": {
     "16": "icons/16.png",
     "32": "icons/32.png",
@@ -22,9 +26,20 @@
         "https://ptb.discord.com/*",
         "https://canary.discord.com/*"
       ],
-      "css": ["overrides/hide-youtube-thumbnails.css"],
-      "js": ["overrides/relative-message-times.js"],
+      "css": ["overrides/hide-youtube-thumbnails.css", "spellcheck/discord.css"],
+      "js": ["overrides/relative-message-times.js", "spellcheck/discord.js"],
       "run_at": "document_start"
+    },
+    {
+      "matches": ["https://chatgpt.com/*"],
+      "js": ["spellcheck/chatgpt-bridge.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["icons/spellcheck-only.jpg"],
+      "matches": ["https://chatgpt.com/*"]
     }
   ]
 }

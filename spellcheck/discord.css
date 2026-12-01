@@ -1,0 +1,42 @@
+.discord-spellcheck {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.discord-spellcheck > button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--interactive-normal, currentColor);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.discord-spellcheck > button:hover,
+.discord-spellcheck > button:focus-visible {
+  background: var(--background-modifier-hover, rgb(128 128 128 / 20%));
+}
+
+.discord-spellcheck > button:disabled {
+  cursor: wait;
+}
+
+.discord-spellcheck > [role='status']:not(:empty) {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: max-content;
+  max-width: min(240px, 60vw);
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--background-floating, #222);
+  color: var(--text-normal, #fff);
+  font-size: 13px;
+  pointer-events: none;
+}
