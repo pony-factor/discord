@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Discord Web Overrides",
+  "version": "0.1.0",
+  "description": "Hide YouTube thumbnails in Discord while keeping video details and playback controls.",
+  "icons": {
+    "128": "icons/128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://discord.com/*",
+        "https://ptb.discord.com/*",
+        "https://canary.discord.com/*"
+      ],
+      "css": ["overrides/hide-youtube-thumbnails.css"],
+      "run_at": "document_start"
+    }
+  ]
+}

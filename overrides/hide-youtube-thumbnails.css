@@ -1,0 +1,29 @@
+/* Discord appends a build-specific suffix to these embed class names. */
+article:is([class^="embedFull_"], [class*=" embedFull_"]):has(
+  :is([class^="embedTitleLink_"], [class*=" embedTitleLink_"]):is(
+    [href^="https://www.youtube.com/" i],
+    [href^="https://youtube.com/" i],
+    [href^="https://m.youtube.com/" i],
+    [href^="https://youtu.be/" i]
+  ),
+  :is([class^="embedProvider_"], [class*=" embedProvider_"]) a:is(
+    [href="https://www.youtube.com" i],
+    [href="https://www.youtube.com/" i],
+    [href="https://youtube.com" i],
+    [href="https://youtube.com/" i]
+  )
+) {
+  & :is(
+    [class^="embedThumbnail_"], [class*=" embedThumbnail_"],
+    [class^="embedVideoImageComponent_"], [class*=" embedVideoImageComponent_"]
+  ) {
+    display: none !important;
+  }
+
+  /* Keep a compact row for the controls until the player replaces the poster. */
+  & :is([class^="embedVideo_"], [class*=" embedVideo_"]):has(
+    > :is([class^="embedVideoImageComponent_"], [class*=" embedVideoImageComponent_"])
+  ) {
+    height: 48px !important;
+  }
+}
