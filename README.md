@@ -11,9 +11,7 @@ A browser extension for Discord’s web app.
 2. Turn on **Developer mode** and click **Load unpacked**.
 3. Select this repository folder and reload Discord.
 
-After updating the extension, click **Reload** on its Extensions page card and
-refresh Discord.
-
+After updating the extension, click **Reload** on its Extensions page card and refresh Discord.
 ## Art
 
 `icon` is from [CrescentCaribou](https://crescentcaribou.weebly.com/#/) ([src](https://www.deviantart.com/crescentcaribou/art/Literal-Discord-Icon-860362869))
