@@ -1,9 +1,11 @@
 (() => {
   // The ID identifies message headers. Grouped timestamps can omit it.
-  const messageTime = [
+  const timestampSelector = [
     'time[datetime][id^="message-timestamp-"]',
     ':is([class^="timestampVisibleOnHover_"], [class*=" timestampVisibleOnHover_"]) > time[datetime]',
-    'h3:is([class^="header_"], [class*=" header_"]) > :is([class^="timestamp_"], [class*=" timestamp_"]) > time[datetime]'
+    'h3:is([class^="header_"], [class*=" header_"]) > :is([class^="timestamp_"], [class*=" timestamp_"]) > time[datetime]',
+    '[role="dialog"] :is([class^="carouselModal_"], [class*=" carouselModal_"]) '
+      + ':is([class^="topBar_"], [class*=" topBar_"]) :is([class^="timestamp_"], [class*=" timestamp_"]) time[datetime]'
   ].join(', ');
   const compactTimestamp = [
     '[class^="compact_"]', '[class*=" compact_"]',
@@ -43,7 +45,7 @@
   function refresh() {
     if (document.hidden) return;
     const now = Date.now();
-    document.querySelectorAll(messageTime).forEach(time => update(time, now));
+    document.querySelectorAll(timestampSelector).forEach(time => update(time, now));
   }
 
   const observer = new MutationObserver(records => {
@@ -52,13 +54,13 @@
     const timestamps = new Set();
     for (const record of records) {
       const target = record.target.nodeType === Node.ELEMENT_NODE ? record.target : record.target.parentElement;
-      const time = target?.closest(messageTime);
+      const time = target?.closest(timestampSelector);
       if (time) timestamps.add(time);
 
       for (const node of record.addedNodes) {
         if (node.nodeType !== Node.ELEMENT_NODE) continue;
-        if (node.matches(messageTime)) timestamps.add(node);
-        node.querySelectorAll(messageTime).forEach(time => timestamps.add(time));
+        if (node.matches(timestampSelector)) timestamps.add(node);
+        node.querySelectorAll(timestampSelector).forEach(time => timestamps.add(time));
       }
     }
 
