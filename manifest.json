@@ -27,7 +27,7 @@
         "https://canary.discord.com/*"
       ],
       "css": ["overrides/hide-youtube-thumbnails.css", "spellcheck/discord.css"],
-      "js": ["overrides/relative-message-times.js", "spellcheck/discord.js"],
+      "js": ["overrides/relative-message-times.js", "spellcheck/diff.js", "spellcheck/discord.js"],
       "run_at": "document_start"
     },
     {
