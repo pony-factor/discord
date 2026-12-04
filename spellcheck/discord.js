@@ -44,7 +44,7 @@
     }
   }
 
-  function applyCorrection(job, outcome) {
+  async function applyCorrection(job, outcome) {
     if (!stillCurrent(job)) return 'Draft changed. Run spellcheck again.';
     if (typeof outcome?.body !== 'string') return outcome?.error || 'Spellcheck failed.';
     const markers = [...outcome.body.matchAll(tokenPattern)];
@@ -58,11 +58,24 @@
     const { editor } = job;
     editor.focus({ preventScroll: true });
     const selection = window.getSelection();
-    if (!selection) return 'Could not select the Discord draft.';
-    const range = document.createRange();
-    range.selectNodeContents(editor);
-    selection.removeAllRanges();
-    selection.addRange(range);
+    const leaves = editor.querySelectorAll('[data-slate-string], [data-slate-zero-width]');
+    const first = leaves[0]?.firstChild;
+    const last = leaves[leaves.length - 1]?.firstChild;
+    if (!selection || first?.nodeType !== Node.TEXT_NODE || last?.nodeType !== Node.TEXT_NODE) {
+      return 'Could not select the Discord draft.';
+    }
+    const start = leaves[0].hasAttribute('data-slate-zero-width') ? first.length : 0;
+    const end = last.length;
+    selection.setBaseAndExtent(first, start, last, end);
+
+    // Give Slate's throttled selectionchange handler time to update its editor selection.
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    if (active !== job) return '';
+    if (!stillCurrent(job)) return 'Draft changed. Run spellcheck again.';
+    if (document.activeElement !== editor || selection.anchorNode !== first || selection.anchorOffset !== start
+      || selection.focusNode !== last || selection.focusOffset !== end) {
+      return 'Could not select the Discord draft.';
+    }
 
     // Let Slate handle its normal text paste, including history and line breaks.
     const clipboardData = new DataTransfer();
@@ -107,14 +120,11 @@
     if (!job || message?.jobId !== job.id) return;
     if (message.type === 'spellcheck:draft') reply(stillCurrent(job) ? job.body : null);
     if (message.type === 'spellcheck:result') {
-      try {
-        const result = applyCorrection(job, message.outcome);
+      void applyCorrection(job, message.outcome).then((result) => {
         if (typeof result === 'string') finish(job, result);
         else requestAnimationFrame(() => finish(job, readDraft(job.editor) === result.corrected
           ? 'Draft spellchecked.' : 'Discord could not apply the full correction.'));
-      } catch (error) {
-        finish(job, error.message);
-      }
+      }).catch((error) => finish(job, error.message));
       reply(true);
     }
   });
