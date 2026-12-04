@@ -6,6 +6,8 @@
   const protectedText = /```[^]*?```|`[^`\n]+`|\[[^\]\n]+\]\([^\s]+\)|https?:\/\/[^\s<>]+|<(?:[@#][!&]?\d+|a?:\w+:\d+|t:\d+(?::\w+)?)>|@(?:everyone|here)\b|DISCORDTOKEN\d+END/gu;
   const tokenPattern = /DISCORDTOKEN(\d+)END/g;
   let active;
+  let review;
+  let wrapDiff = true;
 
   function readDraft(editor) {
     // Slate renders blank lines as zero-width spans with a browser-only break.
@@ -13,10 +15,14 @@
       .map((leaf) => leaf.textContent).join('')).join('\n');
   }
 
-  function stillCurrent(job) {
-    return location.href === job.url && job.editor.isConnected && job.button.isConnected
+  function sameComposer(job) {
+    return location.href === job.url && job.editor.isConnected && job.button.isConnected;
+  }
+
+  function stillCurrent(job, expected = job.original) {
+    return sameComposer(job)
       && !job.editor.querySelector('[data-slate-void], [contenteditable="false"]')
-      && readDraft(job.editor) === job.original;
+      && readDraft(job.editor) === expected;
   }
 
   function show(button, message) {
@@ -44,7 +50,7 @@
     }
   }
 
-  function applyCorrection(job, outcome) {
+  async function applyCorrection(job, outcome) {
     if (!stillCurrent(job)) return 'Draft changed. Run spellcheck again.';
     if (typeof outcome?.body !== 'string') return outcome?.error || 'Spellcheck failed.';
     const markers = [...outcome.body.matchAll(tokenPattern)];
@@ -55,20 +61,131 @@
     if (corrected === job.original) return 'No spelling changes needed.';
     if (!corrected.trim()) return 'Spellcheck returned an empty draft.';
 
-    const { editor } = job;
+    const error = await replaceDraft(job.editor, () => active === job && stillCurrent(job), corrected);
+    return error || { corrected };
+  }
+
+  function waitForDraft(editor, replacement) {
+    return new Promise((resolve) => {
+      const finish = (matched) => {
+        observer.disconnect();
+        clearTimeout(timeout);
+        resolve(matched);
+      };
+      const check = () => {
+        if (readDraft(editor) === replacement) finish(true);
+      };
+      const observer = new MutationObserver(check);
+      observer.observe(editor, { childList: true, subtree: true, characterData: true });
+      const timeout = setTimeout(() => finish(readDraft(editor) === replacement), 1000);
+      check();
+    });
+  }
+
+  async function replaceDraft(editor, isCurrent, replacement) {
+    if (!isCurrent()) return 'The draft has changed.';
     editor.focus({ preventScroll: true });
     const selection = window.getSelection();
-    if (!selection) return 'Could not select the Discord draft.';
-    const range = document.createRange();
-    range.selectNodeContents(editor);
-    selection.removeAllRanges();
-    selection.addRange(range);
+    const leaves = editor.querySelectorAll('[data-slate-string], [data-slate-zero-width]');
+    const first = leaves[0]?.firstChild;
+    const last = leaves[leaves.length - 1]?.firstChild;
+    if (!selection || first?.nodeType !== Node.TEXT_NODE || last?.nodeType !== Node.TEXT_NODE) {
+      return 'Could not select the Discord draft.';
+    }
+    const start = leaves[0].hasAttribute('data-slate-zero-width') ? first.length : 0;
+    const end = last.length;
+    selection.setBaseAndExtent(first, start, last, end);
+
+    // Give Slate's throttled selectionchange handler time to update its editor selection.
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    if (!isCurrent()) return 'The draft has changed.';
+    if (document.activeElement !== editor || selection.anchorNode !== first || selection.anchorOffset !== start
+      || selection.focusNode !== last || selection.focusOffset !== end) {
+      return 'Could not select the Discord draft.';
+    }
 
     // Let Slate handle its normal text paste, including history and line breaks.
     const clipboardData = new DataTransfer();
-    clipboardData.setData('text/plain', corrected);
+    clipboardData.setData('text/plain', replacement);
     editor.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
-    return { corrected };
+    return await waitForDraft(editor, replacement) ? '' : 'Discord could not replace the draft text.';
+  }
+
+  function clearReview() {
+    if (!review) return;
+    const { panel, trigger } = review;
+    review = null;
+    panel.remove();
+    trigger.popoverTargetElement = null;
+    trigger.hidden = true;
+  }
+
+  function checkReviewContext() {
+    if (review && (!sameComposer(review.job) || !readDraft(review.job.editor).trim())) clearReview();
+  }
+
+  function showReview(job, corrected) {
+    clearReview();
+    const trigger = job.button.parentElement.querySelector('.discord-spellcheck-diff-button');
+    const panel = document.createElement('section');
+    panel.className = 'discord-spellcheck-review';
+    panel.setAttribute('popover', 'auto');
+    panel.setAttribute('aria-label', 'Spellcheck changes');
+    panel.innerHTML = `
+      <div class="discord-spellcheck-review-header">
+        <strong>Spellcheck changes</strong>
+        <label><input type="checkbox"> Wrap lines</label>
+        <button type="button" class="discord-spellcheck-close" aria-label="Close spellcheck changes">×</button>
+      </div>
+      <div class="discord-spellcheck-review-actions">
+        <span role="status">Draft spellchecked.</span>
+        <button type="button" title="Restore the draft as it was before spellcheck">Undo</button>
+      </div>
+      <div class="discord-spellcheck-diff" role="region" aria-label="Draft diff" tabindex="0"></div>`;
+    const wrap = panel.querySelector('input');
+    const status = panel.querySelector('[role="status"]');
+    const undo = panel.querySelector('.discord-spellcheck-review-actions button');
+    const currentReview = { job, panel, trigger };
+    wrap.checked = wrapDiff;
+    panel.classList.toggle('wrap-lines', wrapDiff);
+    wrap.addEventListener('change', () => {
+      wrapDiff = wrap.checked;
+      panel.classList.toggle('wrap-lines', wrapDiff);
+    });
+    panel.querySelector('.discord-spellcheck-close').addEventListener('click', () => {
+      panel.hidePopover();
+      trigger.focus();
+    });
+    undo.addEventListener('click', async () => {
+      const isCurrent = () => review === currentReview && !active && stillCurrent(job, corrected);
+      if (active) {
+        status.textContent = 'Wait for spellcheck to finish before undoing.';
+        return;
+      }
+      if (!isCurrent()) {
+        status.textContent = 'The draft has changed since spellcheck.';
+        return;
+      }
+      undo.disabled = true;
+      try {
+        const error = await replaceDraft(job.editor, isCurrent, job.original);
+        if (error) status.textContent = error;
+        else if (review === currentReview) {
+          clearReview();
+          show(job.button, 'Original draft restored.');
+        }
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        undo.disabled = false;
+      }
+    });
+    globalThis.renderDiscordSpellcheckDiff(panel.querySelector('.discord-spellcheck-diff'), job.original, corrected);
+    document.body.append(panel);
+    review = currentReview;
+    trigger.hidden = false;
+    trigger.popoverTargetElement = panel;
+    panel.showPopover();
   }
 
   async function start(button, composer) {
@@ -107,19 +224,18 @@
     if (!job || message?.jobId !== job.id) return;
     if (message.type === 'spellcheck:draft') reply(stillCurrent(job) ? job.body : null);
     if (message.type === 'spellcheck:result') {
-      try {
-        const result = applyCorrection(job, message.outcome);
-        if (typeof result === 'string') finish(job, result);
-        else requestAnimationFrame(() => finish(job, readDraft(job.editor) === result.corrected
-          ? 'Draft spellchecked.' : 'Discord could not apply the full correction.'));
-      } catch (error) {
-        finish(job, error.message);
-      }
+      void applyCorrection(job, message.outcome).then((result) => {
+        if (typeof result === 'string') return finish(job, result);
+        if (active !== job) return;
+        if (stillCurrent(job, result.corrected)) showReview(job, result.corrected);
+        finish(job, '');
+      }).catch((error) => finish(job, error.message));
       reply(true);
     }
   });
 
   function scan() {
+    checkReviewContext();
     for (const editor of document.querySelectorAll(editorSelector)) {
       const composer = editor.closest(composerSelector);
       const toolbar = composer?.querySelector(toolbarSelector);
@@ -134,13 +250,25 @@
       button.addEventListener('click', () => void start(button, composer));
       const status = document.createElement('span');
       status.setAttribute('role', 'status');
-      control.append(button, status);
+      const diffButton = document.createElement('button');
+      diffButton.className = 'discord-spellcheck-diff-button';
+      diffButton.type = 'button';
+      diffButton.hidden = true;
+      diffButton.title = 'View spellcheck changes';
+      diffButton.setAttribute('aria-label', diffButton.title);
+      diffButton.addEventListener('click', checkReviewContext);
+      diffButton.innerHTML = `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 2.75h6l4 4v9.5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V3.75a1 1 0 0 1 1-1Z"/>
+        <path d="M11 2.75v4h4M7 9.5h4M9 7.5v4M7 14h4"/>
+      </svg>`;
+      control.append(button, status, diffButton);
       toolbar.prepend(control);
     }
   }
 
   let scanQueued = false;
   new MutationObserver((records) => {
+    if (review && !sameComposer(review.job)) clearReview();
     if (scanQueued || !records.some((record) => (record.type === 'attributes'
       && record.target.matches(editorSelector)) || [...record.addedNodes].some((node) =>
       node.nodeType === Node.ELEMENT_NODE && (node.matches(mountSelector)
@@ -148,5 +276,9 @@
     scanQueued = true;
     requestAnimationFrame(() => { scanQueued = false; scan(); });
   }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['contenteditable'] });
+  document.addEventListener('input', (event) => {
+    if (event.target === review?.job.editor) checkReviewContext();
+  });
+  window.navigation?.addEventListener('currententrychange', checkReviewContext);
   scan();
 })();

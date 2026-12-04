@@ -17,6 +17,10 @@
   cursor: pointer;
 }
 
+.discord-spellcheck > button[hidden] {
+  display: none;
+}
+
 .discord-spellcheck > button:hover,
 .discord-spellcheck > button:focus-visible {
   background: var(--background-modifier-hover, rgb(128 128 128 / 20%));
@@ -40,3 +44,100 @@
   font-size: 13px;
   pointer-events: none;
 }
+
+.discord-spellcheck-review {
+  position: fixed;
+  inset: 72px 16px auto auto;
+  width: min(600px, calc(100vw - 32px));
+  max-height: calc(100dvh - 104px);
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--border-subtle, #4a4a50);
+  border-radius: 12px;
+  background: var(--background-floating, #222);
+  color: var(--text-normal, #fff);
+  box-shadow: 0 8px 28px rgb(0 0 0 / 30%);
+  font-size: 14px;
+}
+
+.discord-spellcheck-review-header,
+.discord-spellcheck-review-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+}
+
+.discord-spellcheck-review-header {
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--border-subtle, #4a4a50);
+}
+
+.discord-spellcheck-review-header strong,
+.discord-spellcheck-review-actions [role='status'] {
+  margin-inline-end: auto;
+}
+
+.discord-spellcheck-review-header label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.discord-spellcheck-review button {
+  flex: none;
+  padding: 5px 12px;
+  border: 1px solid var(--border-subtle, #4a4a50);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.discord-spellcheck-review button:hover {
+  background: var(--background-modifier-hover, rgb(128 128 128 / 20%));
+}
+
+.discord-spellcheck-review button.discord-spellcheck-close {
+  padding: 0 7px;
+  border-color: transparent;
+  font-size: 20px;
+}
+
+.discord-spellcheck-diff {
+  margin: 0 14px 14px;
+  font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre;
+}
+
+.discord-spellcheck-review.wrap-lines .discord-spellcheck-diff {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.discord-spellcheck-pair {
+  margin-block-end: 8px;
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle, #4a4a50);
+  border-radius: 6px;
+}
+
+.discord-spellcheck-pair > div {
+  width: max-content;
+  min-width: 100%;
+  box-sizing: border-box;
+  padding: 5px 8px;
+}
+
+.discord-spellcheck-review.wrap-lines .discord-spellcheck-pair > div {
+  width: auto;
+}
+
+.discord-spellcheck-removed { background: rgb(248 81 73 / 17%); }
+.discord-spellcheck-added { background: rgb(46 160 67 / 19%); }
+.discord-spellcheck-pair mark { color: inherit; border-radius: 2px; }
+.discord-spellcheck-removed mark { background: rgb(248 81 73 / 40%); }
+.discord-spellcheck-added mark { background: rgb(46 160 67 / 40%); }

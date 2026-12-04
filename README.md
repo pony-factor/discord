@@ -4,7 +4,7 @@ A browser extension for Discord’s web app.
 
 - Hide YouTube thumbnails while keeping the title, description, and playback controls available.
 - Show when a message was sent in relative time, such as “5 minutes ago.” The exact time is still available in Discord’s timestamp tooltip.
-- Click ✨ next to the message box to proofread a text draft with Spellcheck Only in a temporary ChatGPT chat. The correction appears in the message box for review before you send it. This uses your signed-in ChatGPT session and requires access to Spellcheck Only. Drafts with inserted mentions or custom emoji are skipped.
+- Click ✨ next to the message box to proofread a text draft with Spellcheck Only in a temporary ChatGPT chat. The correction appears in the message box and opens a diff with highlighted removals and additions. Use the diff icon to reopen it or **Undo** to restore the original draft. This uses your signed-in ChatGPT session and requires access to Spellcheck Only. Drafts with inserted mentions or custom emoji are skipped.
 
 ## Art
 

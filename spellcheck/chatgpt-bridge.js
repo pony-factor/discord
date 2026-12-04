@@ -192,21 +192,28 @@
 
   async function appendPrompt(composer, prompt) {
     const mention = findPluginMention(composer);
-    if (!mention) return false;
-    if (!composer.contains(mention)) {
-      return await replaceComposerText(composer, prompt) && Boolean(findPluginMention(composer));
-    }
+    if (!mention || !composer.isContentEditable) return null;
+    const inline = composer.contains(mention);
     composer.focus({ preventScroll: true });
     const selection = window.getSelection();
-    if (!selection) return false;
+    if (!selection) return null;
     const range = document.createRange();
     range.selectNodeContents(composer);
-    range.collapse(false);
+    if (inline) range.collapse(false);
     selection.removeAllRanges();
     selection.addRange(range);
-    document.execCommand('insertText', false, `\n${prompt}`);
     await pause(50);
-    return Boolean(findPluginMention(composer)) && controlValue(composer).trimEnd().endsWith(prompt);
+    if (!composer.isConnected || !composer.contains(selection.anchorNode)) return null;
+
+    // Paste through ProseMirror so it creates paragraphs and preserves the app mention.
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', inline ? `\n${prompt}` : prompt);
+    composer.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
+    return waitUntil(() => {
+      const current = composerInput();
+      return current && findPluginMention(current) && controlValue(current).trimEnd().endsWith(prompt)
+        ? current : null;
+    }, 1000);
   }
 
   function sendButton(composer) {
@@ -232,9 +239,10 @@
   }
 
   function assistantMessages() {
-    const legacy = [...document.querySelectorAll('[data-message-author-role="assistant"]')];
-    if (legacy.length) return legacy;
-    return [...document.querySelectorAll('[data-conversation-role="assistant"]')]
+    const turns = [...document.querySelectorAll('[data-turn="assistant"], [data-conversation-role="assistant"], [data-message-author-role="assistant"]')];
+    if (turns.length) return turns;
+    return [...document.querySelectorAll('h4, [role="heading"]')]
+      .filter((heading) => heading.textContent.trim() === 'ChatGPT said:')
       .map((heading) => heading.parentElement);
   }
 
@@ -242,7 +250,9 @@
     const messages = assistantMessages();
     if (messages.length <= afterCount) return '';
     const latest = messages[messages.length - 1];
-    return latest.innerText || latest.textContent || '';
+    const turn = latest.matches('h4, [role="heading"]') ? latest.parentElement : latest;
+    const content = turn.querySelector('pre code') || turn.querySelector('.markdown') || turn;
+    return content.innerText || content.textContent || '';
   }
 
   async function waitForResponse(afterCount) {
@@ -279,7 +289,8 @@
   }
 
   function parseResult(text) {
-    const cleaned = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+    const cleaned = text.replace(/^ChatGPT said:\s*/, '')
+      .replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
     const result = JSON.parse(cleaned);
     if (typeof result?.body !== 'string' || !result.body.trim()) {
       throw new Error('Spellcheck Only returned an empty correction.');
@@ -304,7 +315,8 @@
       'Return only valid JSON with one string key named "body".',
       JSON.stringify({ body }),
     ].join('\n');
-    if (!await appendPrompt(composer, prompt)) throw new Error('Could not prepare the spellcheck request.');
+    composer = await appendPrompt(composer, prompt);
+    if (!composer) throw new Error('Could not prepare the spellcheck request.');
 
     const beforeCount = assistantMessages().length;
     const send = await waitUntil(() => {
