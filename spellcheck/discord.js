@@ -8,6 +8,19 @@
   let active;
   let review;
   let wrapDiff = true;
+  const reloadMessage = 'Extension reloaded. Refresh Discord and run spellcheck again.';
+
+  function runtimeAvailable() {
+    try {
+      return Boolean(chrome.runtime?.id);
+    } catch {
+      return false;
+    }
+  }
+
+  function isInvalidated(error) {
+    return !runtimeAvailable() || /extension context invalidated/i.test(error?.message || '');
+  }
 
   function readDraft(editor) {
     // Slate renders blank lines as zero-width spans with a browser-only break.
@@ -20,7 +33,7 @@
   }
 
   function stillCurrent(job, expected = job.original) {
-    return sameComposer(job)
+    return runtimeAvailable() && sameComposer(job)
       && !job.editor.querySelector('[data-slate-void], [contenteditable="false"]')
       && readDraft(job.editor) === expected;
   }
@@ -36,21 +49,26 @@
     if (active !== job) return;
     active = null;
     clearTimeout(job.timeout);
+    clearInterval(job.contextTimer);
     job.button.disabled = false;
     job.button.textContent = '✨';
     job.button.removeAttribute('aria-busy');
     show(job.button, message);
   }
 
-  function closeHelper(job) {
-    if (job.helperTabId != null) {
-      void chrome.runtime.sendMessage({
+  async function closeHelper(job) {
+    if (job.helperTabId == null || !runtimeAvailable()) return;
+    try {
+      await chrome.runtime.sendMessage({
         type: 'spellcheck:close', jobId: job.id, helperTabId: job.helperTabId,
-      }).catch(() => {});
+      });
+    } catch {
+      // Closing is best effort; an invalidated script cannot access tabs.
     }
   }
 
   async function applyCorrection(job, outcome) {
+    if (!runtimeAvailable()) return reloadMessage;
     if (!stillCurrent(job)) return 'Draft changed. Run spellcheck again.';
     if (typeof outcome?.body !== 'string') return outcome?.error || 'Spellcheck failed.';
     const markers = [...outcome.body.matchAll(tokenPattern)];
@@ -189,6 +207,7 @@
   }
 
   async function start(button, composer) {
+    if (!runtimeAvailable()) return show(button, reloadMessage);
     if (active) return show(button, 'Spellcheck is already running.');
     const editor = composer.querySelector(editorSelector);
     if (!editor) return;
@@ -205,23 +224,30 @@
     button.textContent = '…';
     button.setAttribute('aria-busy', 'true');
     show(button, 'Checking with Spellcheck Only…');
+    job.contextTimer = setInterval(() => {
+      if (!runtimeAvailable()) finish(job, reloadMessage);
+    }, 1000);
     job.timeout = setTimeout(() => {
       finish(job, 'ChatGPT spellcheck timed out.');
-      closeHelper(job);
+      void closeHelper(job);
     }, 180_000);
     try {
       const response = await chrome.runtime.sendMessage({ type: 'spellcheck:open', jobId: job.id });
       if (!response?.ok) throw new Error(response?.error || 'Could not open ChatGPT.');
       job.helperTabId = response.helperTabId;
-      if (active !== job) closeHelper(job);
+      if (active !== job) void closeHelper(job);
     } catch (error) {
-      if (active === job) finish(job, error.message);
+      if (active === job) finish(job, isInvalidated(error) ? reloadMessage : error.message);
     }
   }
 
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     const job = active;
     if (!job || message?.jobId !== job.id) return;
+    if (!runtimeAvailable()) {
+      finish(job, reloadMessage);
+      return;
+    }
     if (message.type === 'spellcheck:draft') reply(stillCurrent(job) ? job.body : null);
     if (message.type === 'spellcheck:result') {
       void applyCorrection(job, message.outcome).then((result) => {
